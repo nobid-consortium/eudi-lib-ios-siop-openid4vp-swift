@@ -15,6 +15,7 @@
  */
 import Foundation
 import SwiftyJSON
+import nobid_core
 
 public struct VpFormatsTO: Codable, Equatable {
   public let vcSdJwt: VcSdJwtTO?
@@ -134,6 +135,8 @@ public struct VpFormats: Equatable {
   public let values: [VpFormat]
 
   public static func `default`() throws -> VpFormats {
+      NobidLogger.debug("VP: VpFormats: default: 1:")
+      return
     try VpFormats(values: [
       .sdJwtVc(
         sdJwtAlgorithms: [JWSAlgorithm(.ES256)],
@@ -147,7 +150,9 @@ public struct VpFormats: Equatable {
   }
 
   public init?(jsonString: String?) throws {
+      NobidLogger.debug("VP: VpFormats: init: 1:")
     guard let jsonString = jsonString else {
+        NobidLogger.error("VP: VpFormats: init: 2: jsonString is nil")
       return nil
     }
     let json = JSON(parseJSON: jsonString)
@@ -155,14 +160,20 @@ public struct VpFormats: Equatable {
   }
 
   public init?(json: JSON) throws {
+      NobidLogger.debug("VP: VpFormats: init(json): 1:")
     guard let dictionaryObject = json.dictionaryObject else {
+        NobidLogger.error("VP: VpFormats: init(json): 2: dictionaryObject is nil")
       return nil
     }
 
     let vpFormatsDictionary: JSON = JSON(dictionaryObject)[Self.vpFormats]
+      NobidLogger.debug("VP: VpFormats: init(json): 3: vpFormatsDictionary.count=\(vpFormatsDictionary.count)")
     if let formats = try? vpFormatsDictionary.decoded(as: [VpFormatsTO].self) {
+        NobidLogger.debug("VP: VpFormats: init(json): 4: formats=\(formats)")
       try? self.init(from: formats)
+        NobidLogger.debug("VP: VpFormats: init(json): 5:")
     } else {
+        NobidLogger.error("VP: VpFormats: init(json): 6: formats is nil")
       return nil
     }
   }

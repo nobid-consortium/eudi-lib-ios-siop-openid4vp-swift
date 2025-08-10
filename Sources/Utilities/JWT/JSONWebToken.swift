@@ -15,6 +15,7 @@
  */
 import Foundation
 import SwiftyJSON
+import nobid_core
 
 public struct JSONWebToken {
   public let header: JSONWebTokenHeader
@@ -46,6 +47,7 @@ public extension JSONWebToken {
    - Returns: A new JSONWebToken instance, or `nil` if the initialization fails.
    */
   init?(jsonWebToken: String) {
+      NobidLogger.debug("JSONWebToken.init: 1: jsonWebToken.count=\(jsonWebToken.count)")
     let encodedData = { (string: String) -> Data? in
       var encodedString = string.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
       
@@ -56,14 +58,18 @@ public extension JSONWebToken {
       }
       return Data(base64Encoded: encodedString)
     }
-    
+
+
     let components = jsonWebToken.components(separatedBy: ".")
-    
+      NobidLogger.debug("JSONWebToken.init: 2: components.count=\(components.count)")
+
     guard
       components.count == 3,
       let headerData = encodedData(components[0] as String),
       let payloadData = encodedData(components[1] as String)
     else {
+        NobidLogger.error("JSONWebToken.init: 3: JWT token MUST have 3 conmponents (or component is not decoded, e.g. component is empty or contains invalid base64encoded content): components.count=\(components.count)")
+        NobidLogger.dump("JSONWebToken.init: 3: components=\(components.joined(separator: "\n"))")
       return nil
     }
     
@@ -72,10 +78,13 @@ public extension JSONWebToken {
     
     do {
       header = try decoder.decode(JSONWebTokenHeader.self, from: headerData)
+        NobidLogger.debug("JSONWebToken.init: 4: header created")
       let object = try JSONSerialization.jsonObject(with: payloadData, options: .allowFragments)
+        NobidLogger.debug("JSONWebToken.init: 5: payload object created")
       payload = JSON(object)
       signature = components[2] as String
     } catch {
+        NobidLogger.error("JSONWebToken.init: 6: JWT token decoding failed: error=\(error)")
       return nil
     }
   }

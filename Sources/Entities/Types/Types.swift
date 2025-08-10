@@ -19,6 +19,7 @@ public typealias OriginalClientId = String
 
 public enum RequestUriMethod: CustomStringConvertible {
   case GET, POST
+    , MSCT // used to support MSCT special case; I know this is not the best place to put this, but other solutions required a lot more changes in ValidatedSiopOpenId4VPRequest which I want to avoid
   
   public var description: String {
     switch self {
@@ -26,6 +27,8 @@ public enum RequestUriMethod: CustomStringConvertible {
       return "GET"
     case .POST:
       return "POST"
+    case .MSCT:
+      return "MSCT"
     }
   }
   
@@ -40,6 +43,8 @@ public enum RequestUriMethod: CustomStringConvertible {
       self = .GET
     case "POST":
       self = .POST
+    case "MSCT":
+      self = .MSCT
     default:
       self = .GET
     }

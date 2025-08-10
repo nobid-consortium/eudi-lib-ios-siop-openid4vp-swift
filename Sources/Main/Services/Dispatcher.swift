@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 /// A protocol for an authorization response controller.
 public protocol DispatcherType {
@@ -42,11 +43,19 @@ public actor Dispatcher: DispatcherType {
   public func dispatch(
     poster: Posting = Poster()
   ) async throws -> DispatchOutcome {
+      
+      NobidLogger.taskSucceed("AuthorizationResponse request CREATED")
     let result = try await service.formCheck(
       poster: poster,
       response: self.authorizationResponse
     )
 
+      if result.1 == true {
+          NobidLogger.taskSucceed("AuthorizationResponse response DECODED: result=\(result.0)")
+      } else {
+          NobidLogger.taskFailed("AuthorizationResponse response FAILED")
+      }
+      
     return result.1 == true ? .accepted(redirectURI: URL(string: result.0)) : .rejected(reason: "")
   }
 }

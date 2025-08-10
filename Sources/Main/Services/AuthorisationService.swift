@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 /// A protocol for an authorization service.
 public protocol AuthorisationServiceType {
@@ -53,19 +54,24 @@ public actor AuthorisationService: AuthorisationServiceType {
 
   /// Posts a response and returns a success boolean.
   public func formCheck(poster: Posting, response: AuthorizationResponse) async throws -> (String, Bool) {
+      NobidLogger.debug("VP: formCheck: 1:")
     switch response {
     case .directPost(let url, let data):
-      
+        NobidLogger.taskSucceed("case: AuthorizationResponse: directPost: url=\(url); See dump for data")
+        NobidLogger.dump("case: AuthorizationResponse: directPost: data=\(data)")
+
       let payload = setupDirectPostPayload(
         key: Constants.presentationSubmissionKey,
         dictionary: try? data.toDictionary()
       )
-      
+        NobidLogger.debug("VP: formCheck: 3:")
+
       let post = VerifierFormPost(
         additionalHeaders: ["Content-Type": ContentType.form.rawValue],
         url: url,
         formData: payload
       )
+        NobidLogger.debug("VP: formCheck: 4:")
 
       let result: Result<(String, Bool), PostError> = await poster.check(
         key: "redirect_uri",
@@ -74,12 +80,16 @@ public actor AuthorisationService: AuthorisationServiceType {
       return try result.get()
       
     case .directPostJwt(let url, let data, let jarmSpec):
+      NobidLogger.taskSucceed("case: AuthorizationResponse: directPostJwt: url=\(url); See dump for data and jarmSpec")
+      NobidLogger.dump("case: AuthorizationResponse: directPostJwt: data=\(data)")
+      NobidLogger.dump("case: AuthorizationResponse: directPostJwt: jarmSpec=\(jarmSpec)")
       let encryptor: ResponseSignerEncryptor = .init()
       let joseResponse = try await encryptor.signEncryptResponse(
         spec: jarmSpec,
         data: data
       )
       
+        NobidLogger.debug("VP: formCheck: 9:")
       let post = VerifierFormPost(
         additionalHeaders: [
           "Content-Type": ContentType.form.rawValue
@@ -92,13 +102,16 @@ public actor AuthorisationService: AuthorisationServiceType {
       
       self.joseResponse = joseResponse
       
-      let result: Result<(String, Bool), PostError> = await poster.check(
-        key: "redirect_uri",
-        request: post.urlRequest
-      )
+//      let result: Result<(String, Bool), PostError> = await poster.check(
+//        key: "redirect_uri",
+//        request: post.urlRequest
+//      )
+        // <NOBID> new post request is used so more response json elements can be decoded
+        let result: Result<(String, Bool), PostError> = await nobidPostRequest(poster: poster, request: post.urlRequest)
       return try result.get()
       
     case .query, .queryJwt, .fragment, .fragmentJwt:
+        NobidLogger.taskFailed("case: AuthorizationResponse: NOT SUPPORTED: .query, .queryJwt, .fragment, .fragmentJwt")
       throw AuthorizationError.invalidResponseMode
     }
   }

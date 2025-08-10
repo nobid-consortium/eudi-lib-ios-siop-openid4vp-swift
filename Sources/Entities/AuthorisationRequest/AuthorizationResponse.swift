@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 /// An enumeration representing different types of authorization responses.
 public enum AuthorizationResponse {
@@ -57,27 +58,36 @@ public extension AuthorizationResponse {
     consent: ClientConsent,
     walletOpenId4VPConfig: SiopOpenId4VPConfiguration? = nil
   ) throws {
+      NobidLogger.debug("VP: AuthorizationResponse: 1:")
     switch consent {
     case .idToken(let idToken):
+        NobidLogger.debug("VP: AuthorizationResponse: 2: idToken=\(idToken)")
       switch resolvedRequest {
       case .idToken(let request):
+          NobidLogger.debug("VP: AuthorizationResponse: 3: idToken.request=\(request)")
         let payload: AuthorizationResponsePayload = .siopAuthenticationResponse(
           idToken: idToken,
           state: try request.state ?? { throw AuthorizationError.invalidState }(), 
           nonce: try request.state ?? { throw AuthorizationError.invalidNonce }(),
           clientId: resolvedRequest.client.id
         )
+          NobidLogger.debug("VP: AuthorizationResponse: 4:")
         self = try .buildAuthorizationResponse(
           responseMode: request.responseMode,
           payload: payload,
           clientMetaData: request.clientMetaData,
           walletOpenId4VPConfig: walletOpenId4VPConfig
         )
-      default: throw AuthorizationError.unsupportedResolution
+          NobidLogger.debug("VP: AuthorizationResponse: 5:")
+      default:
+          NobidLogger.error("VP: AuthorizationResponse: 6: unsupportedResolution A")
+          throw AuthorizationError.unsupportedResolution
       }
     case .vpToken(let vpToken, let presentationSubmission):
+        NobidLogger.debug("VP: AuthorizationResponse: 7: vpToken=\(vpToken)")
       switch resolvedRequest {
       case .vpToken(let request):
+          NobidLogger.debug("VP: AuthorizationResponse: 8: vpToken.request=\(request)")
         let payload : AuthorizationResponsePayload = .openId4VPAuthorizationResponse(
           vpToken: vpToken,
           verifiableCredential: [],
@@ -86,23 +96,31 @@ public extension AuthorizationResponse {
           nonce: request.nonce,
           clientId: resolvedRequest.client.id
         )
+          NobidLogger.debug("VP: AuthorizationResponse: 9:")
         self = try .buildAuthorizationResponse(
           responseMode: request.responseMode,
           payload: payload,
           clientMetaData: request.clientMetaData,
           walletOpenId4VPConfig: walletOpenId4VPConfig
         )
-      default: throw AuthorizationError.unsupportedResolution
+          NobidLogger.debug("VP: AuthorizationResponse: 10:")
+      default:
+          NobidLogger.error("VP: AuthorizationResponse: 11: unsupportedResolution B")
+          throw AuthorizationError.unsupportedResolution
       }
     case .idAndVPToken:
+        NobidLogger.error("VP: AuthorizationResponse: 12: idAndVPToken")
       throw ValidationError.unsupportedConsent
     case .negative(let error):
+        NobidLogger.debug("VP: AuthorizationResponse: 13: negative.error=\(error)")
       switch resolvedRequest {
       case .idToken(request: let request):
+          NobidLogger.debug("VP: AuthorizationResponse: 14: negative.idToken.request=\(request)")
         let payload: AuthorizationResponsePayload = .noConsensusResponseData(
           state: try request.state ?? { throw AuthorizationError.invalidState }(),
           error: error
         )
+          NobidLogger.debug("VP: AuthorizationResponse: 15:")
         self = try .buildAuthorizationResponse(
           responseMode: request.responseMode,
           payload: payload,
@@ -110,12 +128,15 @@ public extension AuthorizationResponse {
           walletOpenId4VPConfig: walletOpenId4VPConfig
         )
       case .idAndVpToken:
+          NobidLogger.debug("VP: AuthorizationResponse: 16: negative.idAndVpToken")
         throw AuthorizationError.unsupportedResolution
       case .vpToken(let request):
+          NobidLogger.debug("VP: AuthorizationResponse: 17: negative.vpToken.request=\(request)")
         let payload: AuthorizationResponsePayload = .noConsensusResponseData(
           state: try request.state ?? { throw AuthorizationError.invalidState }(),
           error: error
         )
+          NobidLogger.debug("VP: AuthorizationResponse: 18:")
         self = try .buildAuthorizationResponse(
           responseMode: request.responseMode,
           payload: payload,
@@ -140,9 +161,12 @@ private extension AuthorizationResponse {
     clientMetaData: ClientMetaData.Validated?,
     walletOpenId4VPConfig: SiopOpenId4VPConfiguration?
   ) throws -> AuthorizationResponse {
+      NobidLogger.debug("VP: buildAuthorizationResponse: 1:")
     guard let responseMode = responseMode else {
+        NobidLogger.error("VP: buildAuthorizationResponse: 2:")
       throw AuthorizationError.invalidResponseMode
     }
+      NobidLogger.debug("VP: buildAuthorizationResponse: 3: responseMode=\(responseMode)")
 
     func jarmSpec() throws -> JarmSpec {
       try JarmSpec(
@@ -153,14 +177,19 @@ private extension AuthorizationResponse {
 
     switch responseMode {
     case .directPost(let responseURI):
+        NobidLogger.debug("VP: buildAuthorizationResponse: 4: directPost.url=\(responseURI)")
       return .directPost(url: responseURI, data: payload)
     case .directPostJWT(let responseURI):
+        NobidLogger.debug("VP: buildAuthorizationResponse: 5: directPostJWT.url=\(responseURI)")
       return .directPostJwt(url: responseURI, data: payload, jarmSpec: try jarmSpec())
     case .query(let responseURI):
+        NobidLogger.debug("VP: buildAuthorizationResponse: 6: query.url=\(responseURI)")
       return .query(url: responseURI, data: payload)
     case .fragment(let responseURI):
+        NobidLogger.debug("VP: buildAuthorizationResponse: 7: fragment.url=\(responseURI)")
       return .fragment(url: responseURI, data: payload)
     case .none:
+        NobidLogger.error("VP: buildAuthorizationResponse: 8: none=invalidResponseMode")
       throw AuthorizationError.invalidResponseMode
     }
   }

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 public enum PostError: Error {
   case invalidUrl
@@ -61,6 +62,7 @@ public protocol Posting {
 
 public struct Poster: Posting {
 
+  private var sessionFactory: NobidNetworking = NobidNetworking()
   public var session: Networking
 
   /**
@@ -69,7 +71,7 @@ public struct Poster: Posting {
   public init(
     session: Networking = URLSession.shared
   ) {
-    self.session = session
+      self.session = sessionFactory.createSession()
   }
 
   /**
@@ -81,8 +83,22 @@ public struct Poster: Posting {
    - Returns: A Result type with the response data or an error.
    */
   public func post<Response: Codable>(request: URLRequest) async -> Result<Response, PostError> {
+    NobidLogger.logRequest(subject: "NETWORK-SiopOpenID4VP", request: request)
+      var globalData: Data?
     do {
-      let (data, _) = try await self.session.data(for: request)
+      let (data, response) = try await self.session.data(for: request)
+        NobidLogger.logResponse(subject: "NETWORK-SiopOpenID4VP", request: request, data: data, response: response)
+        globalData = data
+        // <NOBID> needed for VP direct post where empty response is valid. NobidAuthorizationResponseResponse
+        if (data.isEmpty) {
+            do {
+                let object = try JSONDecoder().decode(Response.self, from: "{}".data(using: .utf8) ?? Data())
+                NobidLogger.debug("Poster: post: EMPTY RESPONSE: Response object created with default data;")
+                return .success(object)
+            }
+            catch { }
+
+        }
       let object = try JSONDecoder().decode(Response.self, from: data)
 
       return .success(object)
@@ -90,6 +106,13 @@ public struct Poster: Posting {
       if error.domain == NSURLErrorDomain {
         return .failure(.networkError(error))
       } else {
+          NobidLogger.error("Response error: FAILED to decode using JSON. Will attempt to decode as string;")
+          if Response.self == String.self, let globalData {
+              if let string = String(data: globalData, encoding: .utf8) {
+                  return .success(string as! Response)
+              }
+          }
+        NobidLogger.error("INVALID RESPONSE FORMAT. For valid format, see class: \(Response.self); Request URL: \(request.url); error=\(error);")
         return .failure(.networkError(error))
       }
     } catch {
@@ -109,6 +132,7 @@ public struct Poster: Posting {
     do {
 
       let (data, response) = try await self.session.data(for: request)
+        NobidLogger.logResponse(subject: "NETWORK-SiopOpenID4VP", request: request, data: data, response: response)
 
       let string = String(data: data, encoding: .utf8)
       let dictionary = string?.toDictionary() ?? [:]
@@ -120,6 +144,7 @@ public struct Poster: Posting {
       if error.domain == NSURLErrorDomain {
         return .failure(.networkError(error))
       } else {
+        NobidLogger.error("INVALID RESPONSE FORMAT. Response data can't be parsed as string; Request URL: \(request.url);")
         return .failure(.networkError(error))
       }
     } catch {

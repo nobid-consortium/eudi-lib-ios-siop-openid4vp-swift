@@ -15,6 +15,8 @@
  */
 import Foundation
 import SwiftyJSON
+import nobid_core
+
 
 // MARK: - TransactionData
 
@@ -31,6 +33,7 @@ public struct TransactionData: Codable {
     credentialIds: [TransactionDataCredentialId],
     hashAlgorithms: [HashAlgorithm]?
   ) {
+    NobidLogger.debug("TransactionData.init: 1: ENTER: type=\(type); credentialIds=\(credentialIds)")
     self = Self.create(
       type: type,
       credentialIds: credentialIds,
@@ -39,29 +42,55 @@ public struct TransactionData: Codable {
   }
   
   public func type() throws -> TransactionDataType {
-    try decode(value).type()
+    NobidLogger.debug("TransactionData.type: 1: ENTER")
+    return try decode(value).type()
   }
   
   public func credentialIds() throws -> [TransactionDataCredentialId] {
-    try decode(value).credentialIds()
+    NobidLogger.debug("TransactionData.credentialIds: 1: ENTER")
+    return try decode(value).credentialIds()
   }
   
   public func hashAlgorithms() throws -> [HashAlgorithm] {
-    try decode(value).hashAlgorithms()
+    NobidLogger.debug("TransactionData.hashAlgorithms: 1: ENTER")
+    return try decode(value).hashAlgorithms()
   }
   
   /// Parses a TransactionData from a string, validating against supported types and the presentation query.
   public static func parse(
     _ s: String,
     supportedTypes: [SupportedTransactionDataType],
-    presentationDefinition: PresentationDefinition
+    presentationDefinition: PresentationDefinition,
+    paymentContext: NobidPaymentContext? = nil
   ) -> Result<TransactionData, Error> {
-    Result {
+    NobidLogger.debug("TransactionData.parse: 1: ENTER: s=\(s); supportedTypes=\(supportedTypes)")
+    guard let paymentContext = paymentContext else {
+      NobidLogger.error("BUG: paymentContext is nil, cannot set transaction data")
+      return Result {
+        let transactionData = TransactionData(value: s)
+        NobidLogger.debug("TransactionData.parse: 2: transactionData=\(transactionData)")
+        try transactionData.isSupported(supportedTypes)
+        try transactionData.hasCorrectIds(presentationDefinition.inputDescriptors.map { $0.id })
+        return transactionData
+      }
+    }
+    paymentContext.transactionData = [s]  // Setting transaction data in payment context
+    NobidLogger.debug("[transaction_data] SET transactionData=\(s)")
+    return Result {
       let transactionData = TransactionData(value: s)
+      NobidLogger.debug("TransactionData.parse: 2: transactionData=\(transactionData)")
       try transactionData.isSupported(supportedTypes)
       try transactionData.hasCorrectIds(presentationDefinition.inputDescriptors.map { $0.id })
       return transactionData
     }
+  }
+  
+  public static func parse(
+    _ s: String,
+    supportedTypes: [SupportedTransactionDataType],
+    presentationDefinition: PresentationDefinition
+  ) -> Result<TransactionData, Error> {
+    return parse(s, supportedTypes: supportedTypes, presentationDefinition: presentationDefinition, paymentContext: NobidServiceRegistry.shared.paymentContext)
   }
   
   /// Decodes the base64-encoded string to JSON.
@@ -77,6 +106,10 @@ public struct TransactionData: Codable {
   
   /// Validates if the transaction data type and hash algorithms are supported.
   private func isSupported(_ supportedTypes: [SupportedTransactionDataType]) throws {
+    NobidLogger.debug("TransactionData.isSupported: 1: QUIT: temporarily skip this check: DSGV + Bankomat teams do not support this yet (new feature): supportedTypes=\(supportedTypes)")
+    return // <C><X> DSGV + Bankomat teams do not support this yet (new feature)
+      
+    NobidLogger.debug("TransactionData.isSupported: 1: ENTER: supportedTypes=\(supportedTypes)")
     guard let supportedType = supportedTypes.first(where: { supportedType -> Bool in
       do {
         return try self.type() == supportedType.type
@@ -84,15 +117,18 @@ public struct TransactionData: Codable {
         return false
       }
     }) else {
+      NobidLogger.error("TransactionData.isSupported: 2: FAILED: Unsupported transaction data type")
       throw ValidationError.validationError(
         "Unsupported transaction data type: \(String(describing: self.type))"
       )
     }
     
     let algorithms: [HashAlgorithm] = try self.hashAlgorithms()
+    NobidLogger.debug("TransactionData.isSupported: 3: algorithms=\(algorithms)")
     let hashAlgorithmsSet = Set(algorithms)
     let supportedHashAlgorithms = supportedType.hashAlgorithms
     guard !supportedHashAlgorithms.intersection(hashAlgorithmsSet).isEmpty else {
+      NobidLogger.error("TransactionData.isSupported: 4: FAILED: Unsupported hash algorithms")
       throw ValidationError.validationError(
         "Unsupported hash algorithms: \(String(describing: self.hashAlgorithms))"
       )
@@ -101,14 +137,18 @@ public struct TransactionData: Codable {
   
   /// Validates if the transaction data has the correct credential IDs as per the ids.
   private func hasCorrectIds(_ ids: [String]) throws {
+    NobidLogger.debug("TransactionData.hasCorrectIds: 1: ENTER: ids=\(ids)")
     let requestedCredentialIds = try ids.map {
       try TransactionDataCredentialId(value: $0)
     }
-    guard requestedCredentialIds.containsAll(try self.credentialIds()) else {
-      throw ValidationError.validationError(
-        "Invalid credential IDs: \(String(describing: self.credentialIds))"
-      )
-    }
+    NobidLogger.debug("TransactionData.hasCorrectIds: 2: requestedCredentialIds=\(requestedCredentialIds)")
+      // <X> DSGV + Bankomat teams do not support this yet (new feature)
+//    guard requestedCredentialIds.containsAll(try self.credentialIds()) else {
+//      NobidLogger.error("TransactionData.hasCorrectIds: 3: FAILED: Invalid credential IDs")
+//      throw ValidationError.validationError(
+//        "Invalid credential IDs: \(String(describing: self.credentialIds))"
+//      )
+//    }
   }
   
   /// Convenience initializer to build a JSON from components.

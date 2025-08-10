@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 public indirect enum JarmOption {
   case signedResponse(
@@ -37,8 +38,12 @@ public extension JarmOption {
     clientMetaData: ClientMetaData.Validated,
     walletOpenId4VPConfig: SiopOpenId4VPConfiguration
   ) throws {
+      NobidLogger.debug("VP: JarmOption: 1:")
+      NobidLogger.dump("VP: JarmOption: 1: clientMetaData=\(clientMetaData)")
     var signed: JarmOption?
     if let signingAlgorithm = clientMetaData.authorizationSignedResponseAlg {
+        NobidLogger.debug("VP: JarmOption: 2:")
+
       signed = .signedResponse(
         responseSigningAlg: signingAlgorithm,
         signingKeySet: walletOpenId4VPConfig.signingKeySet,
@@ -46,10 +51,12 @@ public extension JarmOption {
       )
     }
 
+      NobidLogger.debug("VP: JarmOption: 3:")
     var encrypted: JarmOption?
     if let jweAlg = clientMetaData.authorizationEncryptedResponseAlg,
        let authorizationEncryptedResponseEnc = clientMetaData.authorizationEncryptedResponseEnc,
        let jwkSet = clientMetaData.jwkSet {
+        NobidLogger.debug("VP: JarmOption: 4:")
 
       encrypted = .encryptedResponse(
         responseSigningAlg: jweAlg,
@@ -58,17 +65,22 @@ public extension JarmOption {
       )
     }
 
+      NobidLogger.debug("VP: JarmOption: 5:")
     if let signed = signed, let encrypted = encrypted {
+        NobidLogger.debug("VP: JarmOption: 6: signedAndEncryptedResponse")
       self = .signedAndEncryptedResponse(signed: signed, encrypted: encrypted)
       return
     } else if let signed = signed {
+        NobidLogger.debug("VP: JarmOption: 7: signed only")
       self = signed
       return
     } else if let encrypted = encrypted {
+        NobidLogger.debug("VP: JarmOption: 8: encrypted only")
       self = encrypted
       return
     }
 
+    NobidLogger.error("VP: JarmOption: 9: invalidJarmOption: clientMetaData is MISSING both authorizationSignedResponseAlg and authorizationEncryptedResponseAlg. At least one of them is required. See VP: receiveRequest: 5: JWT: where resolvedData is created. It contains the clientMetaData. The response of authorize request (siopOpenId4Vp.authorize(url: openid4VPURI) should include this in client_metadata element.")
     throw ValidationError.invalidJarmOption
   }
 }

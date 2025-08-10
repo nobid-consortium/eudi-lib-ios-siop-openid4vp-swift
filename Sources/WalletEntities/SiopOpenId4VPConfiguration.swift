@@ -28,6 +28,7 @@ public struct SiopOpenId4VPConfiguration {
   public let knownPresentationDefinitionsPerScope: [String: PresentationDefinition]
   public let jarConfiguration: JARConfiguration
   public let vpConfiguration: VPConfiguration
+  public var httpBody: String?
   public let session: Networking
   
   public init(

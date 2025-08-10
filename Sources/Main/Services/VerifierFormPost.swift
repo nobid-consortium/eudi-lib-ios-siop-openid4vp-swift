@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 import Foundation
+import SwiftyJSON
+import nobid_core
 
 /// A struct representing a form POST request.
 public struct VerifierFormPost: Request {
@@ -33,8 +35,22 @@ public struct VerifierFormPost: Request {
     var formDataComponents = URLComponents()
     formDataComponents.queryItems = formData.toQueryItems()
     let formDataString = formDataComponents.query
-    return formDataString?.data(using: .utf8)
+    return nobidHttpBodyString != nil
+      ? nobidHttpBodyString?.data(using: .utf8)
+      : formDataString?.data(using: .utf8)
   }
+
+    public var nobidHttpBodyString: String? {
+        guard
+        let json = formData["wallet_metadata"] as? JSON,
+        let dict = json.dictionary,
+        let httpBodyString = dict["httpBody"]?.string else {
+            NobidLogger.error("[a2pay] httpBody NOT FOUND in wallet_metadata")
+            return nil
+        }
+        NobidLogger.debug("[a2pay] httpBody FOUND: body=\(httpBodyString)")
+        return httpBodyString
+    }
 
   /// The form data for the request.
   let formData: [String: Any]

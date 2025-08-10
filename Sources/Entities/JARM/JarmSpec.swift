@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 public enum JarmSpec {
   case resolution(holderId: String, jarmOption: JarmOption)
@@ -24,15 +25,21 @@ public extension JarmSpec {
     clientMetaData: ClientMetaData.Validated?,
     walletOpenId4VPConfig: SiopOpenId4VPConfiguration?
   ) throws {
+      
+      NobidLogger.debug("VP: JarmSpec: 1: ")
 
     guard let clientMetaData = clientMetaData else {
+        NobidLogger.error("VP: JarmSpec: 2: clientMetaData is nil")
       throw ValidationError.invalidJarmClientMetadata
     }
 
+      NobidLogger.debug("VP: JarmSpec: 3: ")
     guard let walletOpenId4VPConfig = walletOpenId4VPConfig else {
+        NobidLogger.error("VP: JarmSpec: 4: walletOpenId4VPConfig is nil")
       throw ValidationError.invalidWalletConfiguration
     }
 
+      NobidLogger.debug("VP: JarmSpec: 5: ")
     self = .resolution(
       holderId: walletOpenId4VPConfig.decentralizedIdentifier.stringValue,
       jarmOption: try .init(
@@ -40,5 +47,6 @@ public extension JarmSpec {
         walletOpenId4VPConfig: walletOpenId4VPConfig
       )
     )
+      NobidLogger.debug("VP: JarmSpec: 6: ")
   }
 }

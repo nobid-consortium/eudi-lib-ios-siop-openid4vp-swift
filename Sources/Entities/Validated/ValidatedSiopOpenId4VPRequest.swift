@@ -16,8 +16,10 @@
 import Foundation
 import PresentationExchange
 import JOSESwift
+import CryptoKit
 import X509
 import SwiftyJSON
+import nobid_core
 
 // Enum defining the types of validated SIOP OpenID4VP requests
 public enum ValidatedSiopOpenId4VPRequest {
@@ -51,31 +53,37 @@ public extension ValidatedSiopOpenId4VPRequest {
     walletConfiguration: SiopOpenId4VPConfiguration? = nil
   ) async throws {
     
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 1: requestUri: \(requestUri); httpMethod=\(requestUriMethod.description); clientId=\(clientId)")
     guard let requestUrl = URL(string: requestUri) else {
       throw ValidationError.invalidRequestUri(requestUri)
     }
-    
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 2: requestURL prepared. About to make the call.")
+
     let jwt = try await Self.getJWT(
       requestUriMethod: requestUriMethod,
       config: walletConfiguration,
       requestUrl: requestUrl,
       clientId: clientId
     )
-    
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 3: jwt retrieved. Object created")
+
     // Extract the payload from the JSON Web Token
     guard let payload = JSONWebToken(jsonWebToken: jwt)?.payload else {
       throw ValidationError.invalidAuthorizationData
     }
-    
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 4: jwt payload extracted")
+
     // Extract the client ID and nonce from the payload
     guard let payloadcClientId = payload[Constants.CLIENT_ID].string else {
       throw ValidationError.missingRequiredField(".clientId")
     }
-    
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 5: payloadcClientId=\(payloadcClientId)")
+
     guard let nonce = payload[Constants.NONCE].string else {
       throw ValidationError.missingRequiredField(".nonce")
     }
     
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 9: clientId matched: clientId=\(clientId): payloadcClientId=\(payloadcClientId)")
     let responseType = try ResponseType(authorizationRequestObject: payload)
     
     try await Self.verify(
@@ -84,38 +92,48 @@ public extension ValidatedSiopOpenId4VPRequest {
       walletConfiguration: walletConfiguration
     )
     
+      NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 11: JWT signature validated")
     let client = try await Self.getClient(
       clientId: clientId,
       jwt: jwt,
       config: walletConfiguration
     )
-    
+    NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 12: client created")
+  
     // Initialize the validated request based on the response type
     switch responseType {
     case .idToken:
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 13: idToken: creating IdToken")
       self = try ValidatedSiopOpenId4VPRequest.createIdToken(
         clientId: payloadcClientId,
         client: client,
         nonce: nonce,
         authorizationRequestObject: payload
       )
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 14: idToken: done IdToken")
     case .vpToken:
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 15: vpToken: creating vpToken")
       self = try ValidatedSiopOpenId4VPRequest.createVpToken(
         clientId: payloadcClientId,
         client: client,
         nonce: nonce,
         authorizationRequestObject: payload
       )
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 16: vpToken: done vpToken")
     case .vpAndIdToken:
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 17: vpAndIdToken: creating idvpToken")
       self = try ValidatedSiopOpenId4VPRequest.createIdVpToken(
         clientId: client.id.originalClientId,
         client: client,
         nonce: nonce,
         authorizationRequestObject: payload
       )
+        NobidLogger.debug("VP: ValidatedSiopOpenId4VPRequest: 18: vpAndIdToken: done idvpToken")
     case .code:
       throw ValidationError.unsupportedResponseType(".code")
     }
+      NobidLogger.success("VP: ValidatedSiopOpenId4VPRequest: 20: FINISHED")
+      NobidLogger.taskSucceed("RequestObject (Presentation Definition) response VALIDATED: responseType=\(responseType)")
   }
   
   // Initialize with a JWT string
@@ -314,6 +332,49 @@ public extension ValidatedSiopOpenId4VPRequest {
       )
       
       return jwt
+    case .MSCT:
+        // <C> this can likely be skipped for MSCT
+        //
+        //      guard let supportedMethods =
+        //              config?.jarConfiguration.supportedRequestUriMethods else {
+        //        throw AuthorizationError.invalidRequestUriMethod
+        //      }
+        //
+        //      guard let options = supportedMethods.isPostSupported() else {
+        //        throw AuthorizationError.invalidRequestUriMethod
+        //      }
+        //
+        //      let nonce: String? = switch options.useWalletNonce {
+        //      case .doNotUse:
+        //        nil
+        //      case .use(let byteLength):
+        //        NonceGenerator.generate(length: byteLength)
+        //      }
+        //      let walletMetaData: JSON? = if options.includeWalletMetadata {
+        //        if let config = config {
+        //          walletMetaData(cfg: config)
+        //        } else {
+        //          nil
+        //        }
+        //      } else {
+        //        nil
+        //      }
+
+        // <C> needed to pass httpBody
+        let walletMetaData: JSON? =
+          if let config = config {
+            walletMetaData(cfg: config)
+          } else {
+            nil
+        }
+      
+      let jwt = try await Self.postJwtString(
+        walletMetaData: walletMetaData,
+        nonce: nil,
+        requestUrl: requestUrl,
+        isMsctFlow: true
+      )
+      return jwt
     }
   }
   
@@ -322,11 +383,15 @@ public extension ValidatedSiopOpenId4VPRequest {
     fetcher: Fetcher<ResultType> = Fetcher(),
     requestUrl: URL
   ) async throws -> String {
+      NobidLogger.taskSucceed("RequestObject (Presentation Definition) request (GET) CREATED: url=\(requestUrl)")
     let jwtResult = try await fetcher.fetchString(url: requestUrl)
     switch jwtResult {
     case .success(let string):
+        NobidLogger.taskSucceed("RequestObject (Presentation Definition) request (GET) DECODED")
       return try Self.extractJWT(string)
-    case .failure: throw ValidationError.invalidJwtPayload
+    case .failure(let error):
+        NobidLogger.taskSucceed("RequestObject (Presentation Definition) request (GET) FAILED: error=\(error)")
+		throw ValidationError.invalidJwtPayload
     }
   }
   
@@ -334,9 +399,11 @@ public extension ValidatedSiopOpenId4VPRequest {
     poster: Poster = Poster(),
     walletMetaData: JSON?,
     nonce: String?,
-    requestUrl: URL
+    requestUrl: URL,
+    isMsctFlow: Bool = false
   ) async throws -> String {
     
+      NobidLogger.debug("[a2pay] VP: AuthRequest: postJwtString: 1: requestUrl=\(requestUrl);")
     // Building a combined JSON object
     var combinedJSON = JSON()
     if let walletMetaData = walletMetaData {
@@ -353,18 +420,23 @@ public extension ValidatedSiopOpenId4VPRequest {
     }
     
     let post = VerifierFormPost(
-      additionalHeaders: ["Content-Type": ContentType.form.rawValue],
+        additionalHeaders: isMsctFlow == true ? ["Content-Type": "application/text"] : ["Content-Type": ContentType.form.rawValue],
       url: requestUrl,
       formData: combinedJSON.dictionary ?? [:]
     )
     
+      NobidLogger.debug("[a2pay] VP: AuthRequest: postJwtString: 2: about to post")
+      NobidLogger.taskSucceed("RequestObject (Presentation Definition) request (POST) CREATED: url=\(requestUrl)")
     let jwtResult: Result<String, PostError> = await poster.post(
       request: post.urlRequest
     )
     switch jwtResult {
     case .success(let string):
+        NobidLogger.taskSucceed("RequestObject response (POST) DECODED")
       return try Self.extractJWT(string)
-    case .failure: throw ValidationError.invalidJwtPayload
+    case .failure(let error):
+        NobidLogger.taskSucceed("RequestObject response (POST) FAILED: error=\(error)")
+        throw ValidationError.invalidJwtPayload
     }
   }
 }
@@ -388,11 +460,13 @@ public extension ValidatedSiopOpenId4VPRequest {
       throw ValidationError.validationError("No supported client Id scheme")
     }
     
+      NobidLogger.debug("VP: getClient: 2: scheme=\(scheme)")
     switch scheme {
     case .preregistered(let clients):
       guard let client = clients[verifierId.originalClientId] else {
         throw ValidationError.validationError("preregistered client not found")
       }
+        NobidLogger.debug("VP: getClient: 5: client=\(client)")
       return .preRegistered(
         clientId: clientId,
         legalName: client.legalName
@@ -400,25 +474,31 @@ public extension ValidatedSiopOpenId4VPRequest {
       
     case .x509SanUri,
         .x509SanDns:
+        NobidLogger.debug("VP: getClient: 3: x509")
       guard let jws = try? JWS(compactSerialization: jwt) else {
         throw ValidationError.validationError("Unable to process JWT")
       }
-      
+        NobidLogger.debug("VP: getClient: 5")
+
       guard let chain: [String] = jws.header.x5c else {
         throw ValidationError.validationError("No certificate in header")
       }
-      
+        NobidLogger.debug("VP: getClient: 7: chain=\(chain)")
+
       let certificates: [Certificate] = parseCertificates(from: chain)
+        NobidLogger.debug("VP: getClient: 8: certificates=\(certificates.count)")
       guard let certificate = certificates.first else {
         throw ValidationError.validationError("No certificate in chain")
       }
       
+        NobidLogger.debug("VP: getClient: 10: DONE")
       return .x509SanUri(
         clientId: clientId,
         certificate: certificate
       )
       
     case .did(let keyLookup):
+        NobidLogger.debug("VP: getClient: 3: did")
       return try await Self.didPublicKeyLookup(
         jws: try JWS(compactSerialization: jwt),
         clientId: clientId,
@@ -426,6 +506,7 @@ public extension ValidatedSiopOpenId4VPRequest {
       )
       
     case .verifierAttestation:
+        NobidLogger.debug("VP: getClient: 3: verifierAttestation")
       return try Self.verifierAttestation(
         jwt: jwt,
         supportedScheme: scheme,
@@ -436,15 +517,18 @@ public extension ValidatedSiopOpenId4VPRequest {
         throw ValidationError.validationError("Client id must be uri for redirectUri scheme")
       }
       
+        NobidLogger.debug("VP: getClient: 4: url=\(url)")
       let configUrl = config?
         .supportedClientIdSchemes
         .first(where: { $0.scheme == scheme.scheme })?
         .redirectUri
       
+        NobidLogger.debug("VP: getClient: 5: configUrl=\(configUrl)")
       guard url == configUrl else {
         throw ValidationError.validationError("Client id must be uri for redirectUri scheme")
       }
       
+        NobidLogger.debug("VP: getClient: 6: url=\(url)")
       return .redirectUri(
         clientId: url
       )
@@ -585,7 +669,8 @@ private extension ValidatedSiopOpenId4VPRequest {
   static func createVpToken(
     clientId: String,
     nonce: String,
-    authorizationRequestData: AuthorisationRequestObject
+    authorizationRequestData: AuthorisationRequestObject,
+    transactionData: [String]?
   ) throws -> ValidatedSiopOpenId4VPRequest {
     let formats = try? VpFormats(
       jsonString: authorizationRequestData.clientMetaData
@@ -630,6 +715,8 @@ private extension ValidatedSiopOpenId4VPRequest {
     nonce: String,
     authorizationRequestObject: JSON
   ) throws -> ValidatedSiopOpenId4VPRequest {
+      NobidLogger.debug("VP: createVpToken: 1: clientId=\(clientId); nonce=\(nonce); transactionData.count=XXX")
+      NobidLogger.dump("VP: createVpToken: 1: authorizationRequestObject=\(authorizationRequestObject);")
     let formats = try? VpFormats(jsonString: authorizationRequestObject[Constants.CLIENT_METADATA].string)
     return .vpToken(request: .init(
       presentationDefinitionSource: try .init(authorizationRequestObject: authorizationRequestObject),
@@ -756,16 +843,20 @@ private extension SiopOpenId4VPConfiguration {
     jwt: JWTString
   ) throws {
     
+      NobidLogger.debug("VP: authReq: ensureValid: 1: expectedClient=\(expectedClient); expectedWalletNonce=\(expectedWalletNonce);")
     let jws = try JWS(compactSerialization: jwt)
     
+      NobidLogger.debug("VP: authReq: ensureValid: 2:")
     guard expectedClient != nil else {
       throw ValidationError.validationError("expectedClient should not be nil")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 4:")
     guard expectedWalletNonce != nil else {
       throw ValidationError.validationError("expectedWalletNonce should not be nil")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 6:")
     guard let jwsClientID = getValueForKey(
       from: jwt,
       key: "client_id"
@@ -773,10 +864,12 @@ private extension SiopOpenId4VPConfiguration {
       throw ValidationError.validationError("client_id should not be nil")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 8:")
     guard jwsClientID == expectedClient else {
       throw ValidationError.validationError("client_id's do not match")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 10:")
     guard let jwsNonce = getValueForKey(
       from: jwt,
       key: ValidatedSiopOpenId4VPRequest.WALLET_NONCE_FORM_PARAM
@@ -784,17 +877,21 @@ private extension SiopOpenId4VPConfiguration {
       throw ValidationError.validationError("nonce should not be nil")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 12:")
     guard jwsNonce == expectedWalletNonce else {
       throw ValidationError.validationError("nonce's do not match")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 14:")
     guard let algorithm = jws.header.algorithm else {
       throw ValidationError.validationError("algorithm should not be nil")
     }
     
+      NobidLogger.debug("VP: authReq: ensureValid: 16:")
     guard jarConfiguration.supportedAlgorithms.contains(where: { $0.name == algorithm.rawValue }) else {
       throw ValidationError.validationError("nonce's do not match")
     }
+      NobidLogger.success("VP: authReq: ensureValid: 18: VALIDATED")
   }
   
   func getValueForKey(from jwtString: String, key: String) -> Any? {

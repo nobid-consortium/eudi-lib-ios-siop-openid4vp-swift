@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 public protocol WebKeyResolverType {
 
@@ -52,13 +53,17 @@ public actor WebKeyResolver: WebKeyResolverType {
     guard let source = source else { return .success(nil) }
     switch source {
     case .passByValue(webKeys: let webKeys):
+        NobidLogger.taskSucceed("web keys received: passByValue")
       return .success(webKeys)
     case .fetchByReference(url: let url):
+      NobidLogger.taskSucceed("web keys (for token encryption) request CREATED: url=\(url)")
       let result = await fetcher.fetch(url: url)
       let webKeys = try? result.get()
       if let webKeys {
+        NobidLogger.taskSucceed("web keys (for token encryption) response DECODED")
         return .success(webKeys)
       }
+        NobidLogger.taskFailed("web keys (for token encryption) response FAILED")
       return .failure(.invalidSource)
     }
   }

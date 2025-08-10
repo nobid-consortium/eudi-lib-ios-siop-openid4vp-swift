@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import Foundation
+import nobid_core
 
 public enum FetchError: LocalizedError {
   case invalidUrl
@@ -60,6 +61,7 @@ public protocol Fetching {
 
 public struct Fetcher<Element: Codable>: Fetching {
   
+  private var sessionFactory: NobidNetworking = NobidNetworking()
   @Injected var reporter: Reporting
   public var session: Networking
 
@@ -69,7 +71,7 @@ public struct Fetcher<Element: Codable>: Fetching {
   public init(
     session: Networking = URLSession.shared
   ) {
-    self.session = session
+      self.session = sessionFactory.createSession()
   }
 
   /**
@@ -83,8 +85,10 @@ public struct Fetcher<Element: Codable>: Fetching {
   public func fetch(url: URL) async -> Result<Element, FetchError> {
     do {
         let (data, response) = try await self.session.data(from: url)
-      let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-      if !statusCode.isWithinRange(200...299) {
+        NobidLogger.logResponse(subject: "NETWORK-SiopOpenID4VP", url: url, data: data, response: response)
+
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+      if !statusCode.isWithinRange(200...299) && statusCode != 0 {
         throw FetchError.invalidStatusCode(url, statusCode)
       }
       let object = try JSONDecoder().decode(Element.self, from: data)
@@ -99,6 +103,7 @@ public struct Fetcher<Element: Codable>: Fetching {
       if error.domain == NSURLErrorDomain {
         return .failure(.networkError(error))
       } else {
+        NobidLogger.error("INVALID RESPONSE FORMAT. For valid format, see class: \(Element.self); Request URL: \(url); error=\(error);")
         return .failure(.decodingError(error))
       }
     } catch {
@@ -108,13 +113,16 @@ public struct Fetcher<Element: Codable>: Fetching {
   }
 
   public func fetchString(
-    session: URLSession = URLSession.shared,
+    //session: URLSession = URLSession.shared,
     url: URL
   ) async throws -> Result<String, FetchError> {
     do {
       let (data, response) = try await session.data(from: url)
-      let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        NobidLogger.logResponse(subject: "NETWORK-SiopOpenID4VP", url: url, data: data, response: response)
+
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
       if !statusCode.isWithinRange(200...299) {
+        NobidLogger.error("INVALID RESPONSE STATUS CODE. Expected: 200...299; Received: \(statusCode);")
         throw FetchError.invalidStatusCode(url, statusCode)
       }
 
@@ -128,6 +136,8 @@ public struct Fetcher<Element: Codable>: Fetching {
           code: 0,
           userInfo: [NSLocalizedDescriptionKey: "Failed to convert data to string"]
         )
+
+        NobidLogger.error("INVALID RESPONSE FORMAT. Response data can't be parsed as string; Request URL: \(url);")
 
         return .failure(.decodingError(error))
       }

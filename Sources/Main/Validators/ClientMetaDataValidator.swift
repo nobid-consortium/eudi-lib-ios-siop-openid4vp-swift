@@ -15,6 +15,7 @@
  */
 import Foundation
 import SwiftyJSON
+import nobid_core
 
 internal actor ClientMetaDataValidator {
   
@@ -97,11 +98,17 @@ private extension ClientMetaDataValidator {
       
       switch response {
       case .success(let webKeys):
-        return try webKeys ?? { throw ValidationError.validationError("Client meta data has no valid JWK source") }()
-      default: throw ValidationError.validationError("Client meta data has no valid JWK source")
+          return try webKeys ?? {
+              NobidLogger.error("Client meta data has no valid JWK source")
+              throw ValidationError.validationError("Client meta data has no valid JWK source")
+          }()
+      default:
+          NobidLogger.error("Client meta data has no valid JWK source")
+          throw ValidationError.validationError("Client meta data has no valid JWK source")
       }
       
     } else {
+      NobidLogger.error("Client meta data has no valid JWK source")
       throw ValidationError.validationError("Client meta data has no valid JWK source")
     }
   }

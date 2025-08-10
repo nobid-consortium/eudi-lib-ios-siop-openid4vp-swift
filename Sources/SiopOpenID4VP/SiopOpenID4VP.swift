@@ -16,6 +16,7 @@
 import Foundation
 import Combine
 @_exported import PresentationExchange
+import nobid_core
 
 /**
  OpenID for Verifiable Presentations
@@ -37,9 +38,11 @@ public protocol SiopOpenID4VPType {
 public class SiopOpenID4VP: SiopOpenID4VPType {
 
   let walletConfiguration: SiopOpenId4VPConfiguration?
+    let chosenCredentialDict: [String: Any]?
 
-  public init(walletConfiguration: SiopOpenId4VPConfiguration? = nil) {
+  public init(walletConfiguration: SiopOpenId4VPConfiguration? = nil, chosenCredentialDict: [String: Any]? = nil) {
     self.walletConfiguration = walletConfiguration
+      self.chosenCredentialDict = chosenCredentialDict
     registerDependencies()
   }
 
@@ -86,8 +89,20 @@ public class SiopOpenID4VP: SiopOpenID4VPType {
   }
 
   public func authorize(url: URL) async throws -> AuthorizationRequest {
-    try await .init(
+    NobidLogger.debug("VP: creating AuthorisationRequestObject: URL=\(url)")
+      
+    // <C> AuthorisationRequestObject is readonly in this module so I've decided not to alter it
+    // otherwise these should go there:
+    //      msctUrl: msctUrl,
+    //      qrCodeString: url.absoluteString,
+
+    let msctUrl = await retrieveMsctUrl(chosenCredentialDict: chosenCredentialDict, qrCodeUrl: url)
+    NobidLogger.debug("[payment-MSCT] VP: MSCT URL=\(msctUrl)")
+   
+    return try await .init(
       authorizationRequestData: .init(from: url),
+      msctUrl: msctUrl,
+      qrCodeString: NobidUtilities.extractMsctPayload(url: url),
       walletConfiguration: walletConfiguration
     )
   }
@@ -163,3 +178,5 @@ private extension SiopOpenID4VP {
     })
   }
 }
+
+

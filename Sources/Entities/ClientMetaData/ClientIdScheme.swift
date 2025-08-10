@@ -16,6 +16,7 @@
 import Foundation
 import PresentationExchange
 import SwiftyJSON
+import nobid_core
 
 /*
  * https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#name-additional-verifier-metadat
@@ -50,6 +51,7 @@ extension ClientIdScheme {
       scheme == "verifier_attestation",
       let clientIdScheme = ClientIdScheme(rawValue: scheme)
     else {
+        NobidLogger.error("VP: ClientIdScheme: 1: Unsupported client ID scheme: \(scheme); supported schemes: [redirect_uri, pre-registered, x509_san_dns, x509_san_uri, did, verifier_attestation]")
       throw ValidationError.unsupportedClientIdScheme(scheme)
     }
     

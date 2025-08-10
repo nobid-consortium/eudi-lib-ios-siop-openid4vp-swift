@@ -36,6 +36,10 @@ public func walletMetaData(cfg: SiopOpenId4VPConfiguration) -> JSON {
   // Response modes supported
   json[RESPONSE_MODES_SUPPORTED] = JSON(["direct_post", "direct_post.jwt"])
   
+    if let body = cfg.httpBody {
+        json["httpBody"] = JSON(body)
+    }
+    
   return json
 }
 
