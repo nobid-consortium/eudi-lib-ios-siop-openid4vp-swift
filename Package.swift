@@ -12,6 +12,7 @@ let package = Package(
       targets: ["SiopOpenID4VP"]),
   ],
   dependencies: [
+    .package(url: "https://github.com/nobid-consortium/nobid-eudi-lib-ios-core-swift", from: "0.0.1"),
     .package(
       url: "https://github.com/airsidemobile/JOSESwift.git",
       from: "3.0.0"
@@ -44,6 +45,7 @@ let package = Package(
     .target(
       name: "SiopOpenID4VP",
       dependencies: [
+        .product(name: "nobid-core", package: "nobid-eudi-lib-ios-core-swift"),
         .product(
           name: "JOSESwift",
           package: "JOSESwift"
@@ -73,6 +75,7 @@ let package = Package(
     .testTarget(
       name: "SiopOpenID4VPTests",
       dependencies: [
+        .product(name: "nobid-core", package: "nobid-eudi-lib-ios-core-swift"),
         "SiopOpenID4VP",
         .product(
           name: "Mockingbird",
